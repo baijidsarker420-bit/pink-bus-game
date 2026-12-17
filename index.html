@@ -33,6 +33,7 @@
     <span>🪙 <b id="coins">০</b></span>
     <span>সেরা: <b id="best">০</b></span>
     <span id="lives">❤️❤️❤️</span>
+    <span>🧍 যাত্রী: <b id="passengers">০</b></span>
   </div>
   <div id="wrap">
     <canvas id="game" width="800" height="1120"></canvas>
@@ -45,6 +46,7 @@
   <div class="controls">
     <button id="leftBtn" aria-label="বামে">⬅️</button>
     <button id="hornBtn" aria-label="হর্ন">📯</button>
+    <button id="insideBtn" aria-label="বাসের ভিতর">🚌</button>
     <button id="rightBtn" aria-label="ডানে">➡️</button>
   </div>
   <div class="hint">স্ক্রিনে আঙুল টেনে (swipe) বা বাটন চেপে বাস সরাও। কম্পিউটারে ← → কী।</div>
@@ -58,7 +60,7 @@
   var lanes = [70, 150, 230, 310]; // x of lane centers (bus width 56)
   var busW = 56, busH = 96;
   var state = 'ready'; // ready | play | over
-  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT, pickups, pickupT, nitroUntil, hornCool, weather, lives, combo, comboUntil, invulnUntil, floats;
+  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT, pickups, pickupT, nitroUntil, hornCool, weather, lives, combo, comboUntil, invulnUntil, floats, passengers, waiting, waitT, showInside;
   var best = 0;
   try { best = parseInt(localStorage.getItem('pinkbus_best') || '0', 10) || 0; } catch (e) {}
 
@@ -67,12 +69,13 @@
     document.getElementById('score').textContent = bn(score);
     document.getElementById('coins').textContent = bn(coins);
     document.getElementById('best').textContent = bn(best);
+    document.getElementById('passengers').textContent = bn(passengers);
     document.getElementById('lives').textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
   }
   function reset() {
     busX = lanes[1]; targetX = busX;
     speed = 4; score = 0; coins = 0; frame = 0;
-    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90; pickups = []; pickupT = 500; nitroUntil = 0; hornCool = 0; weather = 0; lives = 3; combo = 0; comboUntil = 0; invulnUntil = 0; floats = [];
+    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90; pickups = []; pickupT = 500; nitroUntil = 0; hornCool = 0; weather = 0; lives = 3; combo = 0; comboUntil = 0; invulnUntil = 0; floats = []; passengers = 0; waiting = []; waitT = 350; showInside = false;
     hud();
   }
   reset();
@@ -230,6 +233,12 @@
     });
     cars.forEach(drawCar);
     drawBus(busX, H - 90, '#ec4899', 'ঢাকা');
+    waiting.forEach(function (p) {
+      ctx.font = '22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.emoji, p.x, p.y);
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = 'bold 10px system-ui';
+      ctx.fillText('যাত্রী', p.x, p.y + 18);
+    });
     floats.forEach(function (f) {
       ctx.fillStyle = '#fde047'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
       ctx.fillText(f.text, f.x, f.y);
@@ -251,6 +260,34 @@
       var grad = ctx.createRadialGradient(busX, H - 130, 10, busX, H - 130, 190);
       grad.addColorStop(0, 'rgba(254,240,138,.35)'); grad.addColorStop(1, 'rgba(254,240,138,0)');
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    }
+    if (showInside) {
+      ctx.fillStyle = 'rgba(20,10,40,.88)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fdf2f8';
+      roundRect(60, 60, W - 120, H - 140, 24); ctx.fill();
+      ctx.fillStyle = '#9d174d'; ctx.font = 'bold 19px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🚌 বাসের ভিতর', W / 2, 96);
+      ctx.font = 'bold 14px system-ui'; ctx.fillStyle = '#374151';
+      ctx.fillText('যাত্রী: ' + bn(passengers) + ' জন', W / 2, 120);
+      // driver
+      ctx.font = '30px system-ui';
+      ctx.fillText('🧑‍✈️', W / 2 - 70, 158);
+      ctx.fillText('🎡', W / 2 - 70, 190);
+      ctx.fillStyle = '#6b7280'; ctx.font = '11px system-ui';
+      ctx.fillText('ড্রাইভার', W / 2 - 70, 214);
+      // seats 4 cols x 6 rows = 24
+      for (var r2 = 0; r2 < 6; r2++) {
+        for (var c2 = 0; c2 < 4; c2++) {
+          var sx = W / 2 - 84 + c2 * 44 + (c2 >= 2 ? 16 : 0), sy2 = 244 + r2 * 44;
+          var idx = r2 * 4 + c2;
+          ctx.fillStyle = idx < passengers ? '#ec4899' : '#e5e7eb';
+          roundRect(sx, sy2, 36, 36, 9); ctx.fill();
+          ctx.font = '20px system-ui';
+          ctx.fillText(idx < passengers ? '🧍' : '💺', sx + 18, sy2 + 19);
+        }
+      }
+      ctx.fillStyle = '#9d174d'; ctx.font = 'bold 13px system-ui';
+      ctx.fillText(passengers >= 24 ? 'বাস ভরে গেছে! 🎉' : 'আরও যাত্রী তোলো', W / 2, H - 104);
     }
   }
   var carColors = ['#3b82f6', '#22c55e', '#f97316', '#a855f7', '#eab308', '#06b6d4', '#ef4444'];
@@ -301,6 +338,23 @@
         return c.y < H + 70;
       });
       floats = floats.filter(function (f) { f.y -= 1.4; return frame < f.until; });
+      if (--waitT <= 0) {
+        waitT = 420 + Math.random() * 380;
+        var side = Math.random() < 0.5 ? lanes[0] : lanes[lanes.length - 1];
+        waiting.push({ x: side, y: -30, emoji: ['🧍', '🧍‍♀️', '🧕', '👳', '🧑'][Math.floor(Math.random() * 5)] });
+      }
+      waiting = waiting.filter(function (p) {
+        p.y += speed;
+        if (Math.abs(p.x - busX) < 52 && Math.abs(p.y - busY) < 70) {
+          if (passengers < 24) passengers++;
+          score += 40;
+          floats.push({ x: p.x, y: p.y - 34, text: 'যাত্রী উঠলো! +৪০', until: frame + 60 });
+          hud();
+          try { if (navigator.vibrate) navigator.vibrate(50); } catch (e) {}
+          return false;
+        }
+        return p.y < H + 40;
+      });
       if (--pickupT <= 0) {
         pickupT = 600 + Math.random() * 500;
         pickups.push({ x: lanes[Math.floor(Math.random() * lanes.length)], y: -30, kind: Math.random() < 0.5 ? 'nitro' : 'star' });
@@ -351,6 +405,9 @@
     el.addEventListener('pointerdown', function (e) { e.preventDefault(); move(dir); });
   }
   hold('leftBtn', -1); hold('rightBtn', 1);
+  document.getElementById('insideBtn').addEventListener('pointerdown', function (e) {
+    e.preventDefault(); showInside = !showInside;
+  });
   document.getElementById('hornBtn').addEventListener('pointerdown', function (e) {
     e.preventDefault();
     if (state !== 'play' || hornCool > 0) return;

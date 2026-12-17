@@ -43,6 +43,7 @@
   </div>
   <div class="controls">
     <button id="leftBtn" aria-label="বামে">⬅️</button>
+    <button id="hornBtn" aria-label="হর্ন">📯</button>
     <button id="rightBtn" aria-label="ডানে">➡️</button>
   </div>
   <div class="hint">স্ক্রিনে আঙুল টেনে (swipe) বা বাটন চেপে বাস সরাও। কম্পিউটারে ← → কী।</div>
@@ -55,7 +56,7 @@
   var lanes = [70, 150, 230, 310]; // x of lane centers (bus width 56)
   var busW = 56, busH = 96;
   var state = 'ready'; // ready | play | over
-  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT;
+  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT, pickups, pickupT, nitroUntil, hornCool, weather;
   var best = 0;
   try { best = parseInt(localStorage.getItem('pinkbus_best') || '0', 10) || 0; } catch (e) {}
 
@@ -68,7 +69,7 @@
   function reset() {
     busX = lanes[1]; targetX = busX;
     speed = 4; score = 0; coins = 0; frame = 0;
-    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90;
+    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90; pickups = []; pickupT = 500; nitroUntil = 0; hornCool = 0; weather = 0;
     hud();
   }
   reset();
@@ -82,6 +83,11 @@
     // body
     ctx.fillStyle = color;
     roundRect(-busW/2, -busH/2, busW, busH, 14); ctx.fill();
+    // flag stripe (green-red)
+    ctx.fillStyle = '#006a4e';
+    roundRect(-busW/2 + 6, -busH/2 + 24, busW - 12, 8, 4); ctx.fill();
+    ctx.fillStyle = '#f42a41';
+    ctx.beginPath(); ctx.arc(0, -busH/2 + 28, 4, 0, 7); ctx.fill();
     // roof stripe
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     roundRect(-busW/2 + 6, -busH/2 + 26, busW - 12, 8, 4); ctx.fill();
@@ -153,6 +159,34 @@
     [110, 190, 270].forEach(function (lx) {
       for (var y = -60 + (roadOff % 60); y < H; y += 60) ctx.fillRect(lx - 3, y, 6, 34);
     });
+    // roadside trees
+    for (var ty = -80 + (roadOff % 160); ty < H; ty += 160) {
+      [13, W - 13].forEach(function (tx) {
+        ctx.fillStyle = '#14532d';
+        ctx.beginPath(); ctx.arc(tx, ty, 12, 0, 7); ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.arc(tx - 3, ty - 3, 7, 0, 7); ctx.fill();
+      });
+    }
+    // signboards
+    var signs = ['ঢাকা →', 'চট্টগ্রাম →', 'খুলনা →', 'সিলেট →', 'রাজশাহী →'];
+    var si = Math.floor(roadOff / 900);
+    var sy = H - ((roadOff % 900) / 900) * (H + 120);
+    if (sy > -60 && sy < H + 60) {
+      ctx.fillStyle = '#065f46';
+      roundRect(W - 24, sy, 22, 54, 4); ctx.fill();
+      ctx.save(); ctx.translate(W - 13, sy + 27); ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(signs[si % signs.length], 0, 0); ctx.restore();
+    }
+    // pickups (nitro / golden coin)
+    pickups.forEach(function (p) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, 7);
+      ctx.fillStyle = p.kind === 'nitro' ? '#0ea5e9' : '#f59e0b'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.font = '15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.kind === 'nitro' ? '🚀' : '⭐', p.x, p.y + 1);
+    });
     // coins
     coinList.forEach(function (c) {
       ctx.beginPath(); ctx.arc(c.x, c.y, 13, 0, 7);
@@ -162,14 +196,35 @@
       ctx.fillText('৳', c.x, c.y + 1);
     });
     cars.forEach(drawCar);
-    drawBus(busX, H - 90, '#ec4899', 'BUS');
+    drawBus(busX, H - 90, '#ec4899', 'ঢাকা');
+    if (state === 'play' && frame < nitroUntil) {
+      ctx.fillStyle = 'rgba(14,165,233,.18)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🚀 নাইট্রো! স্কোর দ্বিগুণ', W / 2, 34);
+    }
+    if (weather === 1) { // rain
+      ctx.strokeStyle = 'rgba(147,197,253,.65)'; ctx.lineWidth = 2; ctx.beginPath();
+      for (var ri = 0; ri < 70; ri++) {
+        var rx = (ri * 57 + frame * 3) % W, ry = (ri * 89 + frame * 14) % H;
+        ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 13);
+      }
+      ctx.stroke();
+    } else if (weather === 2) { // night
+      ctx.fillStyle = 'rgba(10,10,40,.45)'; ctx.fillRect(0, 0, W, H);
+      var grad = ctx.createRadialGradient(busX, H - 130, 10, busX, H - 130, 190);
+      grad.addColorStop(0, 'rgba(254,240,138,.35)'); grad.addColorStop(1, 'rgba(254,240,138,0)');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    }
   }
   var carColors = ['#3b82f6', '#22c55e', '#f97316', '#a855f7', '#eab308', '#06b6d4', '#ef4444'];
   function step() {
     if (state === 'play') {
       frame++;
-      speed = 4 + frame / 900;
-      score += speed / 6;
+      var nitro = frame < nitroUntil;
+      speed = (4 + frame / 900) * (nitro ? 1.8 : 1);
+      score += (speed / 6) * (nitro ? 2 : 1);
+      weather = Math.floor(frame / 1500) % 3;
+      if (hornCool > 0) hornCool--;
       roadOff += speed;
       busX += (targetX - busX) * 0.22;
       if (--spawnT <= 0) {
@@ -188,6 +243,18 @@
         c.y += speed - c.v + 2.2;
         if (Math.abs(c.x - busX) < 50 && Math.abs(c.y - busY) < 86) { gameOver(); }
         return c.y < H + 70;
+      });
+      if (--pickupT <= 0) {
+        pickupT = 600 + Math.random() * 500;
+        pickups.push({ x: lanes[Math.floor(Math.random() * lanes.length)], y: -30, kind: Math.random() < 0.5 ? 'nitro' : 'star' });
+      }
+      pickups = pickups.filter(function (p) {
+        p.y += speed;
+        if (Math.abs(p.x - busX) < 46 && Math.abs(p.y - busY) < 62) {
+          if (p.kind === 'nitro') nitroUntil = frame + 300; else { score += 150; coins += 5; }
+          hud(); return false;
+        }
+        return p.y < H + 40;
       });
       coinList = coinList.filter(function (c) {
         c.y += speed;
@@ -227,6 +294,23 @@
     el.addEventListener('pointerdown', function (e) { e.preventDefault(); move(dir); });
   }
   hold('leftBtn', -1); hold('rightBtn', 1);
+  document.getElementById('hornBtn').addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (state !== 'play' || hornCool > 0) return;
+    hornCool = 240;
+    var busY = H - 90, bestCar = null, bd = 1e9;
+    cars.forEach(function (c) {
+      var d = busY - c.y;
+      if (Math.abs(c.x - busX) < 60 && d > 0 && d < bd) { bd = d; bestCar = c; }
+    });
+    if (bestCar) {
+      var i = lanes.indexOf(bestCar.x);
+      var ni = i <= 0 ? 1 : (i >= lanes.length - 1 ? lanes.length - 2 : (Math.random() < 0.5 ? i - 1 : i + 1));
+      bestCar.x = lanes[ni];
+      score += 10; hud();
+    }
+    try { if (navigator.vibrate) navigator.vibrate(60); } catch (err) {}
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowLeft') move(-1);
     if (e.key === 'ArrowRight') move(1);

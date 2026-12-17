@@ -35,7 +35,7 @@
     <span id="lives">❤️❤️❤️</span>
   </div>
   <div id="wrap">
-    <canvas id="game" width="400" height="560"></canvas>
+    <canvas id="game" width="800" height="1120"></canvas>
     <div id="overlay">
       <h2 id="ovTitle">গোলাপি বাস চালাও!</h2>
       <p id="ovText">অন্য গাড়িতে ধাক্কা মারলেই পয়েন্ট!<br>পরপর মারলে পয়েন্ট দ্বিগুণ-তিনগুণ।<br>বাসের প্রাণ ৩টা — শেষ হলে খেলা শেষ।</p>
@@ -54,6 +54,7 @@
 (function () {
   var cv = document.getElementById('game'), ctx = cv.getContext('2d');
   var W = 400, H = 560;
+  ctx.scale(2, 2); // HD rendering
   var lanes = [70, 150, 230, 310]; // x of lane centers (bus width 56)
   var busW = 56, busH = 96;
   var state = 'ready'; // ready | play | over
@@ -82,9 +83,19 @@
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     roundRect(-busW/2 + 3, -busH/2 + 5, busW, busH, 14); ctx.fill();
-    // body
-    ctx.fillStyle = color;
+    // body (HD gradient + shine)
+    var bg = ctx.createLinearGradient(-busW/2, 0, busW/2, 0);
+    bg.addColorStop(0, color); bg.addColorStop(0.35, '#f9a8d4'); bg.addColorStop(0.55, color); bg.addColorStop(1, '#9d174d');
+    ctx.fillStyle = bg;
     roundRect(-busW/2, -busH/2, busW, busH, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1.5;
+    roundRect(-busW/2, -busH/2, busW, busH, 14); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    roundRect(-busW/2 + 4, -busH/2 + 4, 12, busH - 8, 8); ctx.fill();
+    // mirrors
+    ctx.fillStyle = '#1f2937';
+    roundRect(-busW/2 - 7, -busH/2 + 8, 6, 12, 2); ctx.fill();
+    roundRect(busW/2 + 1, -busH/2 + 8, 6, 12, 2); ctx.fill();
     // flag stripe (green-red)
     ctx.fillStyle = '#006a4e';
     roundRect(-busW/2 + 6, -busH/2 + 24, busW - 12, 8, 4); ctx.fill();
@@ -94,8 +105,15 @@
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     roundRect(-busW/2 + 6, -busH/2 + 26, busW - 12, 8, 4); ctx.fill();
     // windshield
-    ctx.fillStyle = '#bae6fd';
+    var wg = ctx.createLinearGradient(0, -busH/2, 0, -busH/2 + 24);
+    wg.addColorStop(0, '#e0f2fe'); wg.addColorStop(1, '#38bdf8');
+    ctx.fillStyle = wg;
     roundRect(-busW/2 + 6, -busH/2 + 6, busW - 12, 16, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.beginPath();
+    ctx.moveTo(-busW/2 + 12, -busH/2 + 22); ctx.lineTo(-busW/2 + 24, -busH/2 + 6);
+    ctx.lineTo(-busW/2 + 32, -busH/2 + 6); ctx.lineTo(-busW/2 + 20, -busH/2 + 22);
+    ctx.closePath(); ctx.fill();
     // windows
     ctx.fillStyle = '#e0f2fe';
     for (var i = 0; i < 3; i++) {
@@ -134,8 +152,12 @@
     ctx.save(); ctx.translate(c.x, c.y); if (c.rot) ctx.rotate(c.rot);
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     roundRect(-24 + 3, -42 + 5, 48, 84, 12); ctx.fill();
-    ctx.fillStyle = c.color;
+    var cg = ctx.createLinearGradient(-24, 0, 24, 0);
+    cg.addColorStop(0, c.color); cg.addColorStop(0.4, 'rgba(255,255,255,.55)'); cg.addColorStop(0.6, c.color); cg.addColorStop(1, 'rgba(0,0,0,.35)');
+    ctx.fillStyle = cg;
     roundRect(-24, -42, 48, 84, 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1.2;
+    roundRect(-24, -42, 48, 84, 12); ctx.stroke();
     ctx.fillStyle = '#bae6fd';
     roundRect(-18, -30, 36, 14, 5); ctx.fill();
     roundRect(-18, 20, 36, 12, 5); ctx.fill();
@@ -148,12 +170,21 @@
     ctx.restore();
   }
   function draw() {
-    // grass
-    ctx.fillStyle = '#166534'; ctx.fillRect(0, 0, W, H);
+    // grass (HD gradient)
+    var gg = ctx.createLinearGradient(0, 0, W, 0);
+    gg.addColorStop(0, '#14532d'); gg.addColorStop(0.5, '#22c55e'); gg.addColorStop(1, '#14532d');
+    ctx.fillStyle = gg; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#15803d';
     for (var gy = -40 + (roadOff % 40); gy < H; gy += 40) { ctx.fillRect(0, gy, 26, 20); ctx.fillRect(W - 26, gy, 26, 20); }
-    // road
-    ctx.fillStyle = '#374151'; ctx.fillRect(26, 0, W - 52, H);
+    // road (HD asphalt gradient + texture)
+    var rg = ctx.createLinearGradient(26, 0, W - 26, 0);
+    rg.addColorStop(0, '#1f2937'); rg.addColorStop(0.5, '#4b5563'); rg.addColorStop(1, '#1f2937');
+    ctx.fillStyle = rg; ctx.fillRect(26, 0, W - 52, H);
+    ctx.fillStyle = 'rgba(255,255,255,.05)';
+    for (var ti = 0; ti < 60; ti++) {
+      var tx2 = 34 + ((ti * 67) % (W - 68)), ty2 = (ti * 97 + roadOff * 1.0) % H;
+      ctx.fillRect(tx2, ty2, 3, 3);
+    }
     // edge lines
     ctx.fillStyle = '#f8fafc'; ctx.fillRect(30, 0, 4, H); ctx.fillRect(W - 34, 0, 4, H);
     // lane dashes

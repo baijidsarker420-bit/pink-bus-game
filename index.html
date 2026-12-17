@@ -27,17 +27,18 @@
 </head>
 <body>
   <h1>🚌 গোলাপি বাস রোড গেম</h1>
-  <div class="sub">গাড়ি এড়িয়ে চলো, কয়েন ধরো!</div>
+  <div class="sub">গাড়িতে ধাক্কা মারলেই পয়েন্ট! কয়েনও ধরো!</div>
   <div id="hud">
     <span>স্কোর: <b id="score">০</b></span>
     <span>🪙 <b id="coins">০</b></span>
     <span>সেরা: <b id="best">০</b></span>
+    <span id="lives">❤️❤️❤️</span>
   </div>
   <div id="wrap">
     <canvas id="game" width="400" height="560"></canvas>
     <div id="overlay">
       <h2 id="ovTitle">গোলাপি বাস চালাও!</h2>
-      <p id="ovText">বামে-ডানে সরিয়ে অন্য গাড়ি এড়াও।<br>যত দূর যাবে, গতি তত বাড়বে।</p>
+      <p id="ovText">অন্য গাড়িতে ধাক্কা মারলেই পয়েন্ট!<br>পরপর মারলে পয়েন্ট দ্বিগুণ-তিনগুণ।<br>বাসের প্রাণ ৩টা — শেষ হলে খেলা শেষ।</p>
       <button id="startBtn">খেলা শুরু করো</button>
     </div>
   </div>
@@ -56,7 +57,7 @@
   var lanes = [70, 150, 230, 310]; // x of lane centers (bus width 56)
   var busW = 56, busH = 96;
   var state = 'ready'; // ready | play | over
-  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT, pickups, pickupT, nitroUntil, hornCool, weather;
+  var busX, targetX, speed, score, coins, frame, cars, coinList, roadOff, spawnT, coinT, pickups, pickupT, nitroUntil, hornCool, weather, lives, combo, comboUntil, invulnUntil, floats;
   var best = 0;
   try { best = parseInt(localStorage.getItem('pinkbus_best') || '0', 10) || 0; } catch (e) {}
 
@@ -65,11 +66,12 @@
     document.getElementById('score').textContent = bn(score);
     document.getElementById('coins').textContent = bn(coins);
     document.getElementById('best').textContent = bn(best);
+    document.getElementById('lives').textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
   }
   function reset() {
     busX = lanes[1]; targetX = busX;
     speed = 4; score = 0; coins = 0; frame = 0;
-    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90; pickups = []; pickupT = 500; nitroUntil = 0; hornCool = 0; weather = 0;
+    cars = []; coinList = []; roadOff = 0; spawnT = 40; coinT = 90; pickups = []; pickupT = 500; nitroUntil = 0; hornCool = 0; weather = 0; lives = 3; combo = 0; comboUntil = 0; invulnUntil = 0; floats = [];
     hud();
   }
   reset();
@@ -129,7 +131,7 @@
     ctx.closePath();
   }
   function drawCar(c) {
-    ctx.save(); ctx.translate(c.x, c.y);
+    ctx.save(); ctx.translate(c.x, c.y); if (c.rot) ctx.rotate(c.rot);
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     roundRect(-24 + 3, -42 + 5, 48, 84, 12); ctx.fill();
     ctx.fillStyle = c.color;
@@ -197,6 +199,10 @@
     });
     cars.forEach(drawCar);
     drawBus(busX, H - 90, '#ec4899', 'ঢাকা');
+    floats.forEach(function (f) {
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 20px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+    });
     if (state === 'play' && frame < nitroUntil) {
       ctx.fillStyle = 'rgba(14,165,233,.18)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui'; ctx.textAlign = 'center';
@@ -240,10 +246,30 @@
       }
       var busY = H - 90;
       cars = cars.filter(function (c) {
+        if (c.dead) {
+          c.x += c.vx; c.y += c.vy; c.rot += 0.25;
+          return c.y > -120 && c.y < H + 120 && c.x > -120 && c.x < W + 120;
+        }
         c.y += speed - c.v + 2.2;
-        if (Math.abs(c.x - busX) < 50 && Math.abs(c.y - busY) < 86) { gameOver(); }
+        if (Math.abs(c.x - busX) < 50 && Math.abs(c.y - busY) < 86 && frame >= invulnUntil) {
+          combo = (frame < comboUntil) ? combo + 1 : 1;
+          comboUntil = frame + 360;
+          var pts = 50 * combo;
+          score += pts;
+          floats.push({ x: c.x, y: c.y - 50, text: '+' + bn(pts) + (combo > 1 ? ' 🔥x' + bn(combo) : ''), until: frame + 55 });
+          c.dead = true;
+          c.vx = (c.x < busX ? -1 : 1) * (5 + Math.random() * 3);
+          c.vy = -6 - Math.random() * 3;
+          c.rot = 0;
+          lives--;
+          invulnUntil = frame + 75;
+          hud();
+          try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+          if (lives <= 0) gameOver();
+        }
         return c.y < H + 70;
       });
+      floats = floats.filter(function (f) { f.y -= 1.4; return frame < f.until; });
       if (--pickupT <= 0) {
         pickupT = 600 + Math.random() * 500;
         pickups.push({ x: lanes[Math.floor(Math.random() * lanes.length)], y: -30, kind: Math.random() < 0.5 ? 'nitro' : 'star' });
@@ -271,7 +297,7 @@
     state = 'over';
     if (score > best) { best = Math.floor(score); try { localStorage.setItem('pinkbus_best', String(best)); } catch (e) {} }
     hud();
-    document.getElementById('ovTitle').textContent = '💥 ধাক্কা লেগেছে!';
+    document.getElementById('ovTitle').textContent = '💥 বাসের প্রাণ শেষ!';
     document.getElementById('ovText').innerHTML = 'তোমার স্কোর: <b>' + bn(score) + '</b> · কয়েন: <b>' + bn(coins) + '</b><br>সেরা স্কোর: <b>' + bn(best) + '</b>';
     document.getElementById('startBtn').textContent = 'আবার খেলো';
     document.getElementById('overlay').style.display = 'flex';
